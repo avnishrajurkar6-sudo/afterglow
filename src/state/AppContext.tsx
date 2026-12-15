@@ -22,6 +22,7 @@ import { getTimeBucket } from '../lib/format';
 import { localAudioUrl, saveLocalAudio } from '../lib/db';
 import { isAudioFile, parseFileName, probeDuration, readLocalTags } from '../lib/metadata';
 import { buildQueue } from '../lib/recommender';
+import { fuzzyScore } from '../lib/search';
 
 const STORAGE = {
   catalog: 'afterglow.catalog.v1',
@@ -97,6 +98,7 @@ interface AppContextValue {
   ensureQueue: () => void;
   importLocalFiles: (files: ArrayLike<File> | File[]) => Promise<void>;
   importPlaylistTracks: (tracks: Track[], playlistTitle?: string) => void;
+  downloadTrack: (track: Track) => Promise<void>;
   refreshBackend: (showChecking?: boolean) => Promise<BackendState>;
   searchTracks: (query: string) => Promise<SearchResults>;
   dismissToast: () => void;
@@ -154,6 +156,7 @@ function loadInitialState(): InitialState {
   };
 }
 
+/** Add tracks to the crate, newest first, keeping local files and without duplicates. */
 function mergeTracks(existing: Track[], incoming: Track[]): Track[] {
   if (incoming.length === 0) return existing;
   const map = new Map(existing.map((track) => [track.id, track]));
@@ -264,6 +267,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const radioSeqRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
 
+  /* ------------------------------------------------------------------ */
+  /* Small shared helpers                                                */
+  /* ------------------------------------------------------------------ */
+
   function showToast(message: string, tone: ToastTone = 'info') {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     const id = Date.now() + Math.random();
@@ -309,6 +316,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     return result;
   }
+
+  /* ------------------------------------------------------------------ */
+  /* Queue building                                                      */
+  /* ------------------------------------------------------------------ */
 
   function regenerateQueue(seed: Track | null, options: { count?: number; salt?: number; excludeIds?: string[] } = {}) {
     const built = buildQueue(historyRef.current, catalogRef.current, seed, {
@@ -368,6 +379,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setQueueMetaState((prev) => (prev ? withQueueCounts(prev, next) : prev));
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Audio loading and transport                                         */
+  /* ------------------------------------------------------------------ */
+
   function failPlayback(_track: Track, message: string, nonce: number, options: { toast?: boolean } = {}) {
     if (nonce !== loadNonceRef.current) return;
     if (errorShownRef.current) return;
@@ -377,6 +392,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false);
     setAudioError(message);
     if (options.toast !== false) showToast(message, 'error');
+    // Serverless: nothing to refresh.
   }
 
   async function loadAndStart(track: Track, nonce: number) {
@@ -426,6 +442,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /** Point the player at a new track. Skip/history/queue work is done by callers. */
   function beginTrack(track: Track) {
     radioSeqRef.current += 1;
     setRadioTuning(false);
@@ -489,6 +506,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return pick;
   }
 
+  /** Manual "next" or automatic advance when a song finishes. */
   function goNext(fromEnded: boolean) {
     const previous = currentRef.current;
     if (!fromEnded) recordSkipIfNeeded(previous);
@@ -687,6 +705,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     showToast(next ? 'Repeat one is on. This song will play again when it ends.' : 'Repeat one is off.');
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Radio enrichment (fresh neighbours from YouTube via the server)     */
+  /* ------------------------------------------------------------------ */
+
   async function enrichQueue(track: Track) {
     const seq = radioSeqRef.current + 1;
     radioSeqRef.current = seq;
@@ -713,13 +735,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiClientError && error.offline) {
         setBackend({ status: 'offline', checkedAt: Date.now() });
       }
+      // Playback and the existing queue stay usable when radio neighbours fail.
     } finally {
       if (seq === radioSeqRef.current) setRadioTuning(false);
     }
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Search and local imports                                            */
+  /* ------------------------------------------------------------------ */
+
   async function searchTracks(query: string): Promise<SearchResults> {
     const found = await apiSearchAll(query, 12);
+    // Re-rank by fuzzy relevance so the best matches surface first.
+    found.tracks.sort((a, b) => fuzzyScore(query, `${b.title} ${b.artist}`) - fuzzyScore(query, `${a.title} ${a.artist}`));
     addCatalog(found.tracks);
     setBackend((prev) =>
       prev.status === 'online' ? prev : { status: 'online', version: prev.version, checkedAt: Date.now() },
@@ -746,6 +775,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const label = playlistTitle ? ` from “${playlistTitle}”` : '';
     showToast(`Added ${clean.length} ${clean.length === 1 ? 'song' : 'songs'}${label}.`, 'success');
+  }
+
+  async function downloadTrack(track: Track): Promise<void> {
+    if (!track.streamUrl && track.source !== 'local') {
+      showToast('This song has no downloadable audio.', 'error');
+      return;
+    }
+    if (track.source === 'local') {
+      showToast('This song is already on this phone.', 'info');
+      return;
+    }
+    try {
+      const res = await fetch(track.streamUrl as string, { cache: 'no-store' });
+      if (!res.ok) throw new Error('bad');
+      const blob = await res.blob();
+      // trigger browser download
+      const a = document.createElement('a');
+      const objectUrl = URL.createObjectURL(blob);
+      a.href = objectUrl;
+      a.download = `${track.artist} - ${track.title}`.replace(/[^a-z0-9 _-]/gi, '').slice(0, 80) + '.mp3';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+      // also save for offline playback
+      const id = `local:${makeId()}`;
+      await saveLocalAudio(id, blob);
+      const url = await localAudioUrl(id);
+      const seconds = url ? await probeDuration(url).catch(() => 0) : 0;
+      const localTrack: Track = {
+        id,
+        source: 'local',
+        title: track.title,
+        artist: track.artist,
+        duration: Math.round(seconds) || track.duration,
+        thumbnail: track.thumbnail,
+        addedAt: Date.now(),
+      };
+      addCatalog([localTrack]);
+      showToast(`Downloaded “${track.title}” for offline play.`, 'success');
+    } catch {
+      showToast('Could not download this song. Try another.', 'error');
+    }
   }
 
   async function importLocalFiles(files: ArrayLike<File> | File[]): Promise<void> {
@@ -806,6 +878,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast(`Added ${added.length} ${added.length === 1 ? 'song' : 'songs'} from this phone.`, 'success');
     }
   }
+
+  /* ------------------------------------------------------------------ */
+  /* Effects                                                             */
+  /* ------------------------------------------------------------------ */
 
   useEffect(() => {
     let cancelled = false;
@@ -872,6 +948,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  /* Lock-screen controls for Android (best effort; harmless when unsupported). */
   const mediaControlsRef = useRef({
     togglePlay: () => {},
     next: () => {},
@@ -951,6 +1028,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [current, isPlaying]);
 
+  /* ------------------------------------------------------------------ */
+  /* Context value                                                       */
+  /* ------------------------------------------------------------------ */
+
   const value: AppContextValue = {
     catalog,
     history,
@@ -983,6 +1064,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ensureQueue,
     importLocalFiles,
     importPlaylistTracks,
+    downloadTrack,
     refreshBackend,
     searchTracks,
     dismissToast,

@@ -1,5 +1,9 @@
-import { useEffect, useMemo } from 'react';
-import { ArrowUpRight, HardDrive, Play, Search, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpRight, HardDrive, ListMusic, Play, Search, Sparkles } from 'lucide-react';
+import { getPlaylists, type StoredPlaylist } from '../lib/playlists';
+import { SPOTIFY_CHARTS } from '../lib/api';
+import { PlaylistImport, type PlaylistImportHandle } from './PlaylistImport';
+import { useRef } from 'react';
 import { motion } from 'motion/react';
 import { useApp } from '../state/AppContext';
 import type { Track } from '../types';
@@ -67,6 +71,9 @@ export function HomeView({ onOpenSearch, onOpenQueue, onOpenNow }: HomeViewProps
   const localTracks = useMemo(() => catalog.filter((track) => track.source === 'local'), [catalog]);
   const likedTracks = useMemo(() => catalog.filter((t) => likedIds.has(t.id)), [catalog, likedIds]);
   const madeForYou = useMemo(() => queue.map((q) => q.track).slice(0, 12), [queue]);
+  const [playlists, setPlaylists] = useState<StoredPlaylist[]>(() => getPlaylists());
+  const playlistImportRef = useRef<PlaylistImportHandle>(null);
+  useEffect(() => { setPlaylists(getPlaylists()); }, [catalog.length]);
 
   useEffect(() => {
     if (catalog.length > 0 && queue.length === 0) ensureQueue();
@@ -178,6 +185,40 @@ export function HomeView({ onOpenSearch, onOpenQueue, onOpenNow }: HomeViewProps
           </div>
         </motion.section>
       ) : null}
+
+      {playlists.length > 0 ? (
+        <section className="home-section" aria-label="Your playlists">
+          <SectionHead title="Your playlists" hint="Saved and auto-made mixes." />
+          <div className="home-track-list">
+            {playlists.map((pl) => (
+              <button key={pl.id} type="button" className="home-track-row" onClick={() => {}}>
+                <span className="playlist-art" aria-hidden="true"><ListMusic size={20} /></span>
+                <span className="home-track-copy">
+                  <strong>{pl.title}</strong>
+                  <span>{pl.trackIds.length} songs · {pl.source}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="home-section" aria-label="Spotify charts">
+        <SectionHead title="Spotify charts" hint="One tap to import public charts." />
+        <div className="home-track-list">
+          {SPOTIFY_CHARTS.map((c) => (
+            <button key={c.url} type="button" className="home-track-row" onClick={() => playlistImportRef.current?.open(c.url)}>
+              <span className="playlist-art" aria-hidden="true"><ListMusic size={20} /></span>
+              <span className="home-track-copy">
+                <strong>{c.title}</strong>
+                <span>Spotify · import</span>
+              </span>
+              <span className="home-track-end"><ArrowUpRight size={16} /></span>
+            </button>
+          ))}
+        </div>
+        <PlaylistImport ref={playlistImportRef} className="suggestion-chip playlist-import-chip" />
+      </section>
 
       <footer className="home-footer">
         <SunMark size={22} />

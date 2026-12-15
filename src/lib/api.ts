@@ -533,7 +533,7 @@ export async function apiPlaylist(rawUrl: string): Promise<PlaylistImportRespons
     }
     if (entries.length === 0) throw new ApiClientError('No songs were found in this playlist.', 'PLAYLIST_EMPTY', 404, false);
     const mapped: PlaylistEntry[] = entries.map((e) => ({ title: e.title, artist: e.artist, query: e.query }));
-    return { ok: true, source: 'youtube', title: playlistTitle, entries: mapped };
+    return { ok: true, source: 'spotify', title: playlistTitle, entries: mapped };
   }
 
   throw new ApiClientError('That does not look like a playlist link.', 'BAD_PLAYLIST_URL', 400, false);

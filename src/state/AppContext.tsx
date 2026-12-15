@@ -157,7 +157,6 @@ function loadInitialState(): InitialState {
   };
 }
 
-/** Add tracks to the crate, newest first, keeping local files and without duplicates. */
 function mergeTracks(existing: Track[], incoming: Track[]): Track[] {
   if (incoming.length === 0) return existing;
   const map = new Map(existing.map((track) => [track.id, track]));
@@ -268,10 +267,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const radioSeqRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
 
-  /* ------------------------------------------------------------------ */
-  /* Small shared helpers                                                */
-  /* ------------------------------------------------------------------ */
-
   function showToast(message: string, tone: ToastTone = 'info') {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     const id = Date.now() + Math.random();
@@ -317,10 +312,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     return result;
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Queue building                                                      */
-  /* ------------------------------------------------------------------ */
 
   function regenerateQueue(seed: Track | null, options: { count?: number; salt?: number; excludeIds?: string[] } = {}) {
     const built = buildQueue(historyRef.current, catalogRef.current, seed, {
@@ -381,10 +372,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setQueueMetaState((prev) => (prev ? withQueueCounts(prev, next) : prev));
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Audio loading and transport                                         */
-  /* ------------------------------------------------------------------ */
-
   function failPlayback(_track: Track, message: string, nonce: number, options: { toast?: boolean } = {}) {
     if (nonce !== loadNonceRef.current) return;
     if (errorShownRef.current) return;
@@ -394,7 +381,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false);
     setAudioError(message);
     if (options.toast !== false) showToast(message, 'error');
-    // Serverless: nothing to refresh.
   }
 
   async function loadAndStart(track: Track, nonce: number) {
@@ -407,11 +393,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       url = await localAudioUrl(track.id);
       if (nonce !== loadNonceRef.current) return;
       if (!url) {
-        failPlayback(
-          track,
-          'This local song is no longer stored on this phone. Add the file again from your music app.',
-          nonce,
-        );
+        failPlayback(track, 'This local song is no longer stored on this phone. Add the file again from your music app.', nonce);
         return;
       }
     } else if (track.streamUrl) {
@@ -444,7 +426,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  /** Point the player at a new track. Skip/history/queue work is done by callers. */
   function beginTrack(track: Track) {
     radioSeqRef.current += 1;
     setRadioTuning(false);
@@ -508,7 +489,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return pick;
   }
 
-  /** Manual "next" or automatic advance when a song finishes. */
   function goNext(fromEnded: boolean) {
     const previous = currentRef.current;
     if (!fromEnded) recordSkipIfNeeded(previous);
@@ -522,9 +502,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void enrichQueue(pick.track);
   }
 
-  function playNext() {
-    goNext(false);
-  }
+  function playNext() { goNext(false); }
 
   function playQueueIndex(index: number) {
     const pick = queueRef.current[index];
@@ -543,19 +521,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const previous = currentRef.current;
     if (previous?.id === track.id) {
       const audio = audioRef.current;
-      if (audioErrorRef.current) {
-        retryCurrent();
-        return;
-      }
+      if (audioErrorRef.current) { retryCurrent(); return; }
       if (audio && !audio.paused) return;
-      if (loadedForRef.current === track.id && audio?.getAttribute('src')) {
-        void resumeAudio();
-      } else {
-        retryCurrent();
-      }
+      if (loadedForRef.current === track.id && audio?.getAttribute('src')) { void resumeAudio(); } else { retryCurrent(); }
       return;
     }
-
     recordSkipIfNeeded(previous);
     addCatalog([track]);
     beginTrack(track);
@@ -584,29 +554,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const track = currentRef.current;
     const audio = audioRef.current;
     if (!track) {
-      if (queueRef.current.length > 0) {
-        playQueueIndex(0);
-      } else {
-        ensureQueue();
-        if (queueRef.current.length > 0) playQueueIndex(0);
-        else showToast('Pick a song first — search YouTube or add music from this phone.');
-      }
+      if (queueRef.current.length > 0) { playQueueIndex(0); }
+      else { ensureQueue(); if (queueRef.current.length > 0) playQueueIndex(0); else showToast('Pick a song first — search YouTube or add music from this phone.'); }
       return;
     }
     if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
-    if (
-      loadedForRef.current !== track.id ||
-      !audio.getAttribute('src') ||
-      audio.error ||
-      audioErrorRef.current
-    ) {
-      retryCurrent();
-      return;
-    }
+    if (!audio.paused) { audio.pause(); return; }
+    if (loadedForRef.current !== track.id || !audio.getAttribute('src') || audio.error || audioErrorRef.current) { retryCurrent(); return; }
     void resumeAudio();
   }
 
@@ -614,15 +568,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const track = currentRef.current;
     const audio = audioRef.current;
     if (!track || !audio) return;
-    if (
-      loadedForRef.current !== track.id ||
-      !audio.getAttribute('src') ||
-      audio.error ||
-      audioErrorRef.current
-    ) {
-      retryCurrent();
-      return;
-    }
+    if (loadedForRef.current !== track.id || !audio.getAttribute('src') || audio.error || audioErrorRef.current) { retryCurrent(); return; }
     recordEvent('repeat', track);
     errorShownRef.current = false;
     setAudioError(null);
@@ -630,16 +576,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCurrentTime(0);
     const playResult = audio.play();
     if (playResult) {
-      playResult
-        .then(() => {
-          if (currentRef.current?.id !== track.id) return;
-          setIsPlaying(true);
-          setIsBuffering(false);
-        })
-        .catch(() => {
-          if (currentRef.current?.id !== track.id) return;
-          failPlayback(track, friendlyAudioError(track), loadNonceRef.current);
-        });
+      playResult.then(() => { if (currentRef.current?.id !== track.id) return; setIsPlaying(true); setIsBuffering(false); }).catch(() => { if (currentRef.current?.id !== track.id) return; failPlayback(track, friendlyAudioError(track), loadNonceRef.current); });
     }
   }
 
@@ -655,13 +592,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCurrentTime(0);
         const playResult = audio.play();
         if (playResult) {
-          playResult
-            .then(() => {
-              if (currentRef.current?.id === track.id) setIsPlaying(true);
-            })
-            .catch(() => {
-              if (currentRef.current?.id === track.id) retryCurrent();
-            });
+          playResult.then(() => { if (currentRef.current?.id === track.id) setIsPlaying(true); }).catch(() => { if (currentRef.current?.id === track.id) retryCurrent(); });
         }
       }
       return;
@@ -682,12 +613,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const max = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : track.duration || 0;
     const target = Math.min(Math.max(seconds, 0), max);
     if (!Number.isFinite(target)) return;
-    try {
-      audio.currentTime = target;
-      setCurrentTime(target);
-    } catch {
-      // The stream may not allow seeking yet; the UI catches up on the next tick.
-    }
+    try { audio.currentTime = target; setCurrentTime(target); } catch {}
   }
 
   function toggleLike() {
@@ -695,8 +621,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!track) return;
     const isLiked = likedRef.current.has(track.id);
     const next = new Set(likedRef.current);
-    if (isLiked) next.delete(track.id);
-    else next.add(track.id);
+    if (isLiked) next.delete(track.id); else next.add(track.id);
     setLikedState(next);
     recordEvent(isLiked ? 'unlike' : 'like', track);
     showToast(isLiked ? 'Removed from your liked songs.' : 'Liked. Afterglow will look for more like this.', 'success');
@@ -708,20 +633,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     showToast(next ? 'Repeat one is on. This song will play again when it ends.' : 'Repeat one is off.');
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Radio enrichment (fresh neighbours from YouTube via the server)     */
-  /* ------------------------------------------------------------------ */
-
   async function enrichQueue(track: Track) {
     const seq = radioSeqRef.current + 1;
     radioSeqRef.current = seq;
     const isNamedLocal = track.source === 'local' && !/^(on this phone|unknown artist)$/i.test(track.artist.trim());
     const isRemote = track.source !== 'local' && Boolean(track.title);
-    if (!isNamedLocal && !isRemote) {
-      setRadioTuning(false);
-      return;
-    }
-
+    if (!isNamedLocal && !isRemote) { setRadioTuning(false); return; }
     setRadioTuning(true);
     try {
       let fresh: Track[] = [];
@@ -730,70 +647,55 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (seq !== radioSeqRef.current) return;
       if (fresh.length === 0) return;
       addCatalog(fresh);
-      if (currentRef.current?.id === track.id) {
-        regenerateQueue(track, { salt: Date.now() + localRandom() });
-      }
+      if (currentRef.current?.id === track.id) { regenerateQueue(track, { salt: Date.now() + localRandom() }); }
     } catch (error) {
       if (seq !== radioSeqRef.current) return;
-      if (error instanceof ApiClientError && error.offline) {
-        setBackend({ status: 'offline', checkedAt: Date.now() });
-      }
-      // Playback and the existing queue stay usable when radio neighbours fail.
+      if (error instanceof ApiClientError && error.offline) { setBackend({ status: 'offline', checkedAt: Date.now() }); }
     } finally {
       if (seq === radioSeqRef.current) setRadioTuning(false);
     }
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Search and local imports                                            */
-  /* ------------------------------------------------------------------ */
-
   async function searchTracks(query: string): Promise<SearchResults> {
     const found = await apiSearchAll(query, 12);
-    // Re-rank by fuzzy relevance so the best matches surface first.
-    found.tracks.sort((a, b) => fuzzyScore(query, `${b.title} ${b.artist}`) - fuzzyScore(query, `${a.title} ${a.artist}`));
+    const qTokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+    found.tracks.sort((a, b) => {
+      const popDiff = (b.popularity ?? 0) - (a.popularity ?? 0);
+      if (Math.abs(popDiff) > 5000) return popDiff > 0 ? 1 : -1;
+      const fa = fuzzyScore(query, `${a.title} ${a.artist}`);
+      const fb = fuzzyScore(query, `${b.title} ${b.artist}`);
+      const textA = `${a.title} ${a.artist}`.toLowerCase();
+      const textB = `${b.title} ${b.artist}`.toLowerCase();
+      const covA = qTokens.filter((t) => textA.includes(t)).length;
+      const covB = qTokens.filter((t) => textB.includes(t)).length;
+      if (covB !== covA) return covB - covA;
+      if (fb !== fa) return fb - fa;
+      return (b.popularity ?? 0) - (a.popularity ?? 0);
+    });
     addCatalog(found.tracks);
-    setBackend((prev) =>
-      prev.status === 'online' ? prev : { status: 'online', version: prev.version, checkedAt: Date.now() },
-    );
-    if (!currentRef.current) {
-      regenerateQueue(null);
-    } else if (queueRef.current.length < 5) {
-      refillQueue(currentRef.current);
-    }
+    setBackend((prev) => prev.status === 'online' ? prev : { status: 'online', version: prev.version, checkedAt: Date.now() });
+    if (!currentRef.current) { regenerateQueue(null); }
+    else if (queueRef.current.length < 5) { refillQueue(currentRef.current); }
     return found;
   }
 
   function importPlaylistTracks(incoming: Track[], playlistTitle?: string) {
     const clean = incoming.filter((track) => track && track.id);
-    if (clean.length === 0) {
-      showToast('No songs could be added from that playlist.', 'error');
-      return;
-    }
+    if (clean.length === 0) { showToast('No songs could be added from that playlist.', 'error'); return; }
     addCatalog(clean);
-    if (currentRef.current) {
-      regenerateQueue(currentRef.current, { salt: Date.now() + localRandom() });
-    } else {
-      regenerateQueue(null);
-    }
+    if (currentRef.current) { regenerateQueue(currentRef.current, { salt: Date.now() + localRandom() }); }
+    else { regenerateQueue(null); }
     const label = playlistTitle ? ` from “${playlistTitle}”` : '';
     showToast(`Added ${clean.length} ${clean.length === 1 ? 'song' : 'songs'}${label}.`, 'success');
   }
 
   async function downloadTrack(track: Track): Promise<void> {
-    if (!track.streamUrl && track.source !== 'local') {
-      showToast('This song has no downloadable audio.', 'error');
-      return;
-    }
-    if (track.source === 'local') {
-      showToast('This song is already on this phone.', 'info');
-      return;
-    }
+    if (!track.streamUrl && track.source !== 'local') { showToast('This song has no downloadable audio.', 'error'); return; }
+    if (track.source === 'local') { showToast('This song is already on this phone.', 'info'); return; }
     try {
       const res = await fetch(track.streamUrl as string, { cache: 'no-store' });
       if (!res.ok) throw new Error('bad');
       const blob = await res.blob();
-      // trigger browser download
       const a = document.createElement('a');
       const objectUrl = URL.createObjectURL(blob);
       a.href = objectUrl;
@@ -802,20 +704,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
-      // also save for offline playback
       const id = `local:${makeId()}`;
       await saveLocalAudio(id, blob);
       const url = await localAudioUrl(id);
       const seconds = url ? await probeDuration(url).catch(() => 0) : 0;
-      const localTrack: Track = {
-        id,
-        source: 'local',
-        title: track.title,
-        artist: track.artist,
-        duration: Math.round(seconds) || track.duration,
-        thumbnail: track.thumbnail,
-        addedAt: Date.now(),
-      };
+      const localTrack: Track = { id, source: 'local', title: track.title, artist: track.artist, duration: Math.round(seconds) || track.duration, thumbnail: track.thumbnail, addedAt: Date.now() };
       addCatalog([localTrack]);
       showToast(`Downloaded “${track.title}” for offline play.`, 'success');
     } catch {
@@ -825,19 +718,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   async function importLocalFiles(files: ArrayLike<File> | File[]): Promise<void> {
     const list = Array.from(files).filter(isAudioFile);
-    if (list.length === 0) {
-      showToast('Choose audio files such as MP3, M4A, WAV, OGG or FLAC.', 'error');
-      return;
-    }
+    if (list.length === 0) { showToast('Choose audio files such as MP3, M4A, WAV, OGG or FLAC.', 'error'); return; }
     setLocalImporting(true);
     const added: Track[] = [];
     let skipped = 0;
-
     for (const file of list) {
-      if (file.size > 250 * 1024 * 1024) {
-        skipped += 1;
-        continue;
-      }
+      if (file.size > 250 * 1024 * 1024) { skipped += 1; continue; }
       try {
         const tags = await readLocalTags(file);
         const parsed = parseFileName(file.name);
@@ -845,46 +731,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await saveLocalAudio(id, file);
         const url = await localAudioUrl(id);
         const seconds = url ? await probeDuration(url) : 0;
-        added.push({
-          id,
-          source: 'local',
-          title: (tags.title || parsed.title).trim() || 'Untitled track',
-          artist: (tags.artist || parsed.artist).trim() || 'On this phone',
-          duration: Math.round(seconds),
-          addedAt: Date.now(),
-        });
-      } catch {
-        skipped += 1;
-      }
+        added.push({ id, source: 'local', title: (tags.title || parsed.title).trim() || 'Untitled track', artist: (tags.artist || parsed.artist).trim() || 'On this phone', duration: Math.round(seconds), addedAt: Date.now() });
+      } catch { skipped += 1; }
     }
-
     if (added.length > 0) {
-      try {
-        await navigator.storage?.persist?.();
-      } catch {
-        // Persistence is a request, not a promise. Local files still work this session.
-      }
+      try { await navigator.storage?.persist?.(); } catch {}
       addCatalog(added);
-      if (currentRef.current) {
-        refillQueue(currentRef.current);
-      } else if (queueRef.current.length === 0) {
-        regenerateQueue(null);
-      }
+      if (currentRef.current) { refillQueue(currentRef.current); }
+      else if (queueRef.current.length === 0) { regenerateQueue(null); }
     }
-
     setLocalImporting(false);
-    if (added.length === 0) {
-      showToast('Those files could not be added. Try MP3, M4A, WAV, OGG or FLAC.', 'error');
-    } else if (skipped > 0) {
-      showToast(`Added ${added.length} ${added.length === 1 ? 'song' : 'songs'} from this phone. ${skipped} could not be added.`, 'success');
-    } else {
-      showToast(`Added ${added.length} ${added.length === 1 ? 'song' : 'songs'} from this phone.`, 'success');
-    }
+    if (added.length === 0) { showToast('Those files could not be added. Try MP3, M4A, WAV, OGG or FLAC.', 'error'); }
+    else if (skipped > 0) { showToast(`Added ${added.length} ${added.length === 1 ? 'song' : 'songs'} from this phone. ${skipped} could not be added.`, 'success'); }
+    else { showToast(`Added ${added.length} ${added.length === 1 ? 'song' : 'songs'} from this phone.`, 'success'); }
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Effects                                                             */
-  /* ------------------------------------------------------------------ */
 
   useEffect(() => {
     let cancelled = false;
@@ -899,9 +759,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     void tick();
     const interval = window.setInterval(tick, 20000);
-    const onWake = () => {
-      if (document.visibilityState === 'visible') void tick();
-    };
+    const onWake = () => { if (document.visibilityState === 'visible') void tick(); };
     document.addEventListener('visibilitychange', onWake);
     window.addEventListener('online', onWake);
     return () => {
@@ -912,61 +770,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => { try { localStorage.setItem(STORAGE.catalog, JSON.stringify(catalog)); } catch {} }, [catalog]);
+  useEffect(() => { try { localStorage.setItem(STORAGE.history, JSON.stringify(history)); } catch {} }, [history]);
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE.catalog, JSON.stringify(catalog));
-    } catch {
-      // Storage can be full or blocked; the session still works.
-    }
-  }, [catalog]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE.history, JSON.stringify(history));
-    } catch {
-      // Ignore storage errors.
-    }
-  }, [history]);
-
-  useEffect(() => {
-    const saved: PersistedPlayer = {
-      currentId: current?.id ?? null,
-      queue: queue.map((pick) => ({ trackId: pick.track.id, kind: pick.kind, reason: pick.reason })),
-      queueMeta,
-      liked: [...likedIds],
-      repeatOne,
-    };
-    try {
-      localStorage.setItem(STORAGE.player, JSON.stringify(saved));
-    } catch {
-      // Ignore storage errors.
-    }
+    const saved: PersistedPlayer = { currentId: current?.id ?? null, queue: queue.map((pick) => ({ trackId: pick.track.id, kind: pick.kind, reason: pick.reason })), queueMeta, liked: [...likedIds], repeatOne };
+    try { localStorage.setItem(STORAGE.player, JSON.stringify(saved)); } catch {}
   }, [current, queue, queueMeta, likedIds, repeatOne]);
+  useEffect(() => { return () => { if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current); const audio = audioRef.current; if (audio) audio.pause(); }; }, []);
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-      const audio = audioRef.current;
-      if (audio) audio.pause();
-    };
-  }, []);
-
-  /* Lock-screen controls for Android (best effort; harmless when unsupported). */
-  const mediaControlsRef = useRef({
-    togglePlay: () => {},
-    next: () => {},
-    restart: () => {},
-    seek: (_seconds: number) => {},
-  });
-  mediaControlsRef.current = {
-    togglePlay,
-    next: playNext,
-    restart: () => {
-      if (currentTime > 3) seek(0);
-      else replayCurrent();
-    },
-    seek,
-  };
+  const mediaControlsRef = useRef({ togglePlay: () => {}, next: () => {}, restart: () => {}, seek: (_seconds: number) => {} });
+  mediaControlsRef.current = { togglePlay, next: playNext, restart: () => { if (currentTime > 3) seek(0); else replayCurrent(); }, seek };
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -978,141 +791,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ['previoustrack', () => mediaControlsRef.current.restart()],
       ['seekbackward', () => mediaControlsRef.current.seek((audioRef.current?.currentTime ?? 0) - 10)],
       ['seekforward', () => mediaControlsRef.current.seek((audioRef.current?.currentTime ?? 0) + 10)],
-      [
-        'seekto',
-        (details) => {
-          if (typeof details.seekTime === 'number') mediaControlsRef.current.seek(details.seekTime);
-        },
-      ],
+      ['seekto', (details) => { if (typeof details.seekTime === 'number') mediaControlsRef.current.seek(details.seekTime); }],
     ];
-    try {
-      for (const [action, handler] of handlers) ms.setActionHandler(action, handler);
-    } catch {
-      // Some actions are not supported on every browser.
-    }
-    return () => {
-      try {
-        for (const [action] of handlers) ms.setActionHandler(action, null);
-      } catch {
-        // Ignore cleanup errors.
-      }
-    };
+    try { for (const [action, handler] of handlers) ms.setActionHandler(action, handler); } catch {}
+    return () => { try { for (const [action] of handlers) ms.setActionHandler(action, null); } catch {} };
   }, []);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
     try {
-      if (!current) {
-        ms.metadata = null;
-        ms.playbackState = 'none';
-        return;
-      }
-      const artwork = current.thumbnail
-        ? [{ src: new URL(current.thumbnail, window.location.href).href, sizes: '480x360', type: 'image/jpeg' }]
-        : [];
-      ms.metadata = new MediaMetadata({
-        title: current.title,
-        artist: current.artist,
-        album: 'Afterglow',
-        artwork,
-      });
-    } catch {
-      // Lock-screen metadata is optional.
-    }
+      if (!current) { ms.metadata = null; ms.playbackState = 'none'; return; }
+      const artwork = current.thumbnail ? [{ src: new URL(current.thumbnail, window.location.href).href, sizes: '480x360', type: 'image/jpeg' }] : [];
+      ms.metadata = new MediaMetadata({ title: current.title, artist: current.artist, album: 'Afterglow', artwork });
+    } catch {}
   }, [current]);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    try {
-      navigator.mediaSession.playbackState = current ? (isPlaying ? 'playing' : 'paused') : 'none';
-    } catch {
-      // Optional.
-    }
+    try { navigator.mediaSession.playbackState = current ? (isPlaying ? 'playing' : 'paused') : 'none'; } catch {}
   }, [current, isPlaying]);
 
-  /* ------------------------------------------------------------------ */
-  /* Context value                                                       */
-  /* ------------------------------------------------------------------ */
-
   const value: AppContextValue = {
-    catalog,
-    history,
-    backend,
-    current,
-    isPlaying,
-    isLoading,
-    isBuffering,
-    currentTime,
-    duration,
-    audioError,
-    queue,
-    queueMeta,
-    likedIds,
-    repeatOne,
-    radioTuning,
-    toast,
-    localImporting,
-    playTrack,
-    playQueueIndex,
-    togglePlay,
-    retryCurrent,
-    playNext,
-    replayCurrent,
-    toggleLike,
-    seek,
-    toggleRepeatOne,
-    removeQueuePick,
-    rebuildQueue,
-    ensureQueue,
-    importLocalFiles,
-    importPlaylistTracks,
-    downloadTrack,
-    refreshBackend,
-    searchTracks,
-    dismissToast,
+    catalog, history, backend, current, isPlaying, isLoading, isBuffering, currentTime, duration, audioError, queue, queueMeta, likedIds, repeatOne, radioTuning, toast, localImporting,
+    playTrack, playQueueIndex, togglePlay, retryCurrent, playNext, replayCurrent, toggleLike, seek, toggleRepeatOne, removeQueuePick, rebuildQueue, ensureQueue, importLocalFiles, importPlaylistTracks, downloadTrack, refreshBackend, searchTracks, dismissToast,
   };
 
   return (
     <AppContext.Provider value={value}>
       {children}
-      <audio
-        ref={audioRef}
-        preload="metadata"
-        playsInline
-        className="audio-engine"
-        aria-hidden="true"
+      <audio ref={audioRef} preload="metadata" playsInline className="audio-engine" aria-hidden="true"
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime || 0)}
-        onDurationChange={(event) => {
-          const value = event.currentTarget.duration;
-          const track = currentRef.current;
-          if (track && loadedForRef.current === track.id && Number.isFinite(value) && value > 0) {
-            setDuration(value);
-            if (Math.abs((track.duration || 0) - value) > 1) {
-              addCatalog([{ ...track, duration: Math.round(value) }]);
-            }
-          }
-        }}
-        onLoadedMetadata={(event) => {
-          const value = event.currentTarget.duration;
-          const track = currentRef.current;
-          if (track && loadedForRef.current === track.id && Number.isFinite(value) && value > 0) {
-            setDuration(value);
-            if (Math.abs((track.duration || 0) - value) > 1) {
-              addCatalog([{ ...track, duration: Math.round(value) }]);
-            }
-          }
-        }}
-        onPlaying={() => {
-          setIsPlaying(true);
-          setIsLoading(false);
-          setIsBuffering(false);
-        }}
+        onDurationChange={(event) => { const value = event.currentTarget.duration; const track = currentRef.current; if (track && loadedForRef.current === track.id && Number.isFinite(value) && value > 0) { setDuration(value); if (Math.abs((track.duration || 0) - value) > 1) { addCatalog([{ ...track, duration: Math.round(value) }]); } } }}
+        onLoadedMetadata={(event) => { const value = event.currentTarget.duration; const track = currentRef.current; if (track && loadedForRef.current === track.id && Number.isFinite(value) && value > 0) { setDuration(value); if (Math.abs((track.duration || 0) - value) > 1) { addCatalog([{ ...track, duration: Math.round(value) }]); } } }}
+        onPlaying={() => { setIsPlaying(true); setIsLoading(false); setIsBuffering(false); }}
         onPause={() => setIsPlaying(false)}
-        onWaiting={() => {
-          const track = currentRef.current;
-          if (track && loadedForRef.current === track.id) setIsBuffering(true);
-        }}
+        onWaiting={() => { const track = currentRef.current; if (track && loadedForRef.current === track.id) setIsBuffering(true); }}
         onCanPlay={() => setIsBuffering(false)}
         onEnded={handleEnded}
         onError={handleMediaError}
@@ -1123,6 +837,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useApp(): AppContextValue {
   const value = useContext(AppContext);
-  if (!value) throw new Error('useApp must be inside AppProvider.');
+  if (!value) throw new Error('useApp must be used inside AppProvider.');
   return value;
 }

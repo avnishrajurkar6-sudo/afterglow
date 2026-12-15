@@ -26,7 +26,7 @@ jobs:
       - name: Sync files into repo
         run: |
           set -e
-          rsync -a --delete /tmp/src/ . --exclude '.git'
+          rsync -a --delete --exclude '.git' --exclude '.github/workflows/import.yml' /tmp/src/ .
           git config user.name "afterglow-sync"
           git config user.email "sync@afterglow"
           git add -A

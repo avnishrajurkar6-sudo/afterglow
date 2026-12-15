@@ -22,6 +22,7 @@ import { getTimeBucket } from '../lib/format';
 import { localAudioUrl, saveLocalAudio } from '../lib/db';
 import { isAudioFile, parseFileName, probeDuration, readLocalTags } from '../lib/metadata';
 import { buildQueue } from '../lib/recommender';
+import { autoMixFromQueue } from '../lib/playlists';
 import { fuzzyScore } from '../lib/search';
 
 const STORAGE = {
@@ -365,6 +366,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     radioSeqRef.current += 1;
     setRadioTuning(false);
     const built = regenerateQueue(currentRef.current, { salt: Date.now() + localRandom() });
+    autoMixFromQueue(built.picks.map((p) => p.track.id), 'Afterglow mix');
     if (built.picks.length === 0) {
       showToast('Nothing to queue yet. Search for a song or add music from this phone.');
     } else {
@@ -557,7 +559,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     recordSkipIfNeeded(previous);
     addCatalog([track]);
     beginTrack(track);
-    regenerateQueue(track, { salt: Date.now() + localRandom() });
+    const built = regenerateQueue(track, { salt: Date.now() + localRandom() });
+    autoMixFromQueue(built.picks.map((p) => p.track.id), 'Afterglow mix');
     void enrichQueue(track);
   }
 
@@ -1120,6 +1123,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useApp(): AppContextValue {
   const value = useContext(AppContext);
-  if (!value) throw new Error('useApp must be used inside AppProvider.');
+  if (!value) throw new Error('useApp must be inside AppProvider.');
   return value;
 }

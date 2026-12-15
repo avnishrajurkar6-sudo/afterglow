@@ -18,9 +18,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: android-actions/setup-android@v3
       - run: npm ci
       - name: Build web assets
         run: npm run build
+        env:
+          VITE_API_BASE: ${{ secrets.API_BASE_URL }}
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Build APK
@@ -31,3 +34,11 @@ jobs:
           name: afterglow-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Create GitHub release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Afterglow APK build ${{ github.run_number }}
+          files: android/app/build/outputs/apk/debug/*.apk
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fail_on_unmatched_files: true

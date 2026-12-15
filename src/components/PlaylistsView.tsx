@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { ArrowUpRight, ListMusic, Play, Plus, Trash2, X } from 'lucide-react';
-import { motion } from 'motion/react';
+import { ArrowUpRight, ListMusic, Plus, X } from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import { CoverArt } from './CoverArt';
 import type { Track } from '../types';
 import {
   getPlaylists, createPlaylist, deletePlaylist, renamePlaylist,
-  addTrackToPlaylist, removeTrackFromPlaylist, reorderPlaylist,
+  removeTrackFromPlaylist, reorderPlaylist,
   type StoredPlaylist,
 } from '../lib/playlists';
 

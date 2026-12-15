@@ -7,6 +7,7 @@ import {
   Download,
   Heart,
   ListMusic,
+  Moon,
   LoaderCircle,
   Pause,
   Play,
@@ -68,6 +69,8 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
     seek,
     toggleRepeatOne,
     playQueueIndex,
+    setSleepTimer,
+    cancelSleepTimer,
   } = useApp();
 
   const reduceMotion = useReducedMotion();
@@ -335,6 +338,14 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
             <button type="button" className="np-ctl" onClick={playNext} aria-label="Next track">
               <SkipForward size={23} fill="currentColor" aria-hidden="true" />
               <span>Next</span>
+            </button>
+            <button type="button" className="np-ctl" onClick={() => {
+              const v = window.prompt('Sleep timer (minutes). 0 to turn off.');
+              const n = v ? Number(v) : NaN;
+              if (Number.isFinite(n)) { if (n <= 0) cancelSleepTimer(); else setSleepTimer(n); }
+            }} aria-label="Sleep timer">
+              <Moon size={23} aria-hidden="true" />
+              <span>Sleep</span>
             </button>
           </div>
 

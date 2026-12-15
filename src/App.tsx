@@ -22,7 +22,7 @@ function initialView(): ViewName {
 }
 
 function AppShell() {
-  const { current, queue, toast, dismissToast } = useApp();
+  const { current, queue, toast, dismissToast, isPlaying } = useApp();
   const [view, setView] = useState<ViewName>(initialView);
   const [nowOpen, setNowOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
@@ -88,6 +88,11 @@ function AppShell() {
         </main>
 
         {current && !nowOpen ? <MiniPlayer onOpen={openNow} /> : null}
+        {current && isPlaying && !nowOpen ? (
+          <button type="button" className="bg-play-indicator" onClick={openNow} aria-label="Now playing">
+            <span aria-hidden="true">♪</span>
+          </button>
+        ) : null}
         <BottomNav view={view} onChange={changeView} queueCount={queue.length} />
 
         <AnimatePresence>

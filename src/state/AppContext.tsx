@@ -17,7 +17,7 @@ import type {
   SearchResults,
   Track,
 } from '../types';
-import { ApiClientError, apiRadio, apiSearch, apiSearchAll, checkHealth, streamUrlFor } from '../lib/api';
+import { ApiClientError, apiSearch, apiSearchAll, checkHealth } from '../lib/api';
 import { getTimeBucket } from '../lib/format';
 import { localAudioUrl, saveLocalAudio } from '../lib/db';
 import { isAudioFile, parseFileName, probeDuration, readLocalTags } from '../lib/metadata';
@@ -154,7 +154,6 @@ function loadInitialState(): InitialState {
   };
 }
 
-/** Add tracks to the crate, newest first, keeping local files and without duplicates. */
 function mergeTracks(existing: Track[], incoming: Track[]): Track[] {
   if (incoming.length === 0) return existing;
   const map = new Map(existing.map((track) => [track.id, track]));
@@ -170,6 +169,7 @@ function mergeTracks(existing: Track[], incoming: Track[]): Track[] {
         duration: track.duration || old.duration,
         thumbnail: track.thumbnail || old.thumbnail,
         videoId: track.videoId || old.videoId,
+        streamUrl: track.streamUrl || old.streamUrl,
         query: track.query ?? old.query,
       };
       if (
@@ -227,7 +227,7 @@ function friendlyAudioError(track: Track): string {
   if (track.source === 'local') {
     return 'Couldn’t play this file. It may be damaged, or this phone may not support its format.';
   }
-  return 'Couldn’t play this track. The server may be offline, or YouTube could not send the audio. Try again, or play music from this phone.';
+  return 'Couldn’t play this track. The source may be unavailable, or this phone may not support its format. Try another song.';
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -263,10 +263,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const errorShownRef = useRef(false);
   const radioSeqRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
-
-  /* ------------------------------------------------------------------ */
-  /* Small shared helpers                                                */
-  /* ------------------------------------------------------------------ */
 
   function showToast(message: string, tone: ToastTone = 'info') {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -313,10 +309,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     return result;
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Queue building                                                      */
-  /* ------------------------------------------------------------------ */
 
   function regenerateQueue(seed: Track | null, options: { count?: number; salt?: number; excludeIds?: string[] } = {}) {
     const built = buildQueue(historyRef.current, catalogRef.current, seed, {
@@ -376,11 +368,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setQueueMetaState((prev) => (prev ? withQueueCounts(prev, next) : prev));
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Audio loading and transport                                         */
-  /* ------------------------------------------------------------------ */
-
-  function failPlayback(track: Track, message: string, nonce: number, options: { toast?: boolean } = {}) {
+  function failPlayback(_track: Track, message: string, nonce: number, options: { toast?: boolean } = {}) {
     if (nonce !== loadNonceRef.current) return;
     if (errorShownRef.current) return;
     errorShownRef.current = true;
@@ -389,33 +377,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsPlaying(false);
     setAudioError(message);
     if (options.toast !== false) showToast(message, 'error');
-    if (track.source === 'youtube') void refreshBackend(false);
   }
 
   async function loadAndStart(track: Track, nonce: number) {
     const audio = audioRef.current;
     if (!audio) return;
     if (nonce !== loadNonceRef.current) return;
-
-    if (track.source === 'youtube') {
-      const status = backendRef.current.status;
-      if (status === 'offline') {
-        failPlayback(
-          track,
-          'The listening room server is offline. Restart it, then press Try again — or play a file from this phone.',
-          nonce,
-        );
-        return;
-      }
-      if (status === 'degraded') {
-        failPlayback(
-          track,
-          'The server is online, but yt-dlp is missing on it. Install or update yt-dlp, then press Try again.',
-          nonce,
-        );
-        return;
-      }
-    }
 
     let url: string | null = null;
     if (track.source === 'local') {
@@ -429,8 +396,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         );
         return;
       }
-    } else if (track.videoId) {
-      url = streamUrlFor(track.videoId);
+    } else if (track.streamUrl) {
+      url = track.streamUrl;
     }
 
     if (!url) {
@@ -459,7 +426,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  /** Point the player at a new track. Skip/history/queue work is done by callers. */
   function beginTrack(track: Track) {
     radioSeqRef.current += 1;
     setRadioTuning(false);
@@ -523,7 +489,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return pick;
   }
 
-  /** Manual "next" or automatic advance when a song finishes. */
   function goNext(fromEnded: boolean) {
     const previous = currentRef.current;
     if (!fromEnded) recordSkipIfNeeded(previous);
@@ -722,20 +687,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     showToast(next ? 'Repeat one is on. This song will play again when it ends.' : 'Repeat one is off.');
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Radio enrichment (fresh neighbours from YouTube via the server)     */
-  /* ------------------------------------------------------------------ */
-
   async function enrichQueue(track: Track) {
     const seq = radioSeqRef.current + 1;
     radioSeqRef.current = seq;
-    if (backendRef.current.status !== 'online') {
-      setRadioTuning(false);
-      return;
-    }
-    const isYoutube = track.source === 'youtube' && Boolean(track.videoId);
     const isNamedLocal = track.source === 'local' && !/^(on this phone|unknown artist)$/i.test(track.artist.trim());
-    if (!isYoutube && !isNamedLocal) {
+    const isRemote = track.source !== 'local' && Boolean(track.title);
+    if (!isNamedLocal && !isRemote) {
       setRadioTuning(false);
       return;
     }
@@ -743,12 +700,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRadioTuning(true);
     try {
       let fresh: Track[] = [];
-      if (isYoutube && track.videoId) {
-        fresh = await apiRadio(track.videoId);
-      } else {
-        const words = track.title.split(/\s+/).slice(0, 3).join(' ');
-        fresh = await apiSearch(`${track.artist} ${words}`.trim(), 8);
-      }
+      const words = track.title.split(/\s+/).slice(0, 3).join(' ');
+      fresh = await apiSearch(`${track.artist} ${words}`.trim(), 8);
       if (seq !== radioSeqRef.current) return;
       if (fresh.length === 0) return;
       addCatalog(fresh);
@@ -760,15 +713,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiClientError && error.offline) {
         setBackend({ status: 'offline', checkedAt: Date.now() });
       }
-      // Playback and the existing queue stay usable when radio neighbours fail.
     } finally {
       if (seq === radioSeqRef.current) setRadioTuning(false);
     }
   }
-
-  /* ------------------------------------------------------------------ */
-  /* Search and local imports                                            */
-  /* ------------------------------------------------------------------ */
 
   async function searchTracks(query: string): Promise<SearchResults> {
     const found = await apiSearchAll(query, 12);
@@ -859,10 +807,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Effects                                                             */
-  /* ------------------------------------------------------------------ */
-
   useEffect(() => {
     let cancelled = false;
     const tick = async () => {
@@ -928,7 +872,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  /* Lock-screen controls for Android (best effort; harmless when unsupported). */
   const mediaControlsRef = useRef({
     togglePlay: () => {},
     next: () => {},
@@ -1007,10 +950,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Optional.
     }
   }, [current, isPlaying]);
-
-  /* ------------------------------------------------------------------ */
-  /* Context value                                                       */
-  /* ------------------------------------------------------------------ */
 
   const value: AppContextValue = {
     catalog,

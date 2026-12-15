@@ -42,7 +42,6 @@ export function fuzzyScore(query: string, target: string): number {
     }
     score += best;
   }
-  // substring bonus
   if (t.includes(q)) score += 2;
   return score;
 }

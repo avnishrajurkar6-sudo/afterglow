@@ -10,6 +10,7 @@ import type {
   TrackInsights,
 } from '../types';
 import { BUCKET_LABEL, describeGap, getTimeBucket, plural, shortText } from './format';
+import { editDistance } from './search';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -330,17 +331,27 @@ export function buildQueue(history: ListenEvent[], catalog: Track[], seed: Track
     const a = profile.artists.get(key);
     const t = profile.tracks.get(track.id);
     let score = 0;
-    score += (t?.weight ?? 0) * 1.1;
-    score += (a?.weight ?? 0) * 0.9;
-    score += (t?.buckets[bucketIndex] ?? 0) * 0.7;
-    score += (a?.buckets[bucketIndex] ?? 0) * 1.5;
+    score += (t?.weight ?? 0) * 1.3;
+    score += (a?.weight ?? 0) * 1.0;
+    score += (t?.buckets[bucketIndex] ?? 0) * 0.9;
+    score += (a?.buckets[bucketIndex] ?? 0) * 1.7;
+    // novelty bonus for tracks rarely/never played
+    const plays = t?.plays ?? 0;
+    score += plays === 0 ? 0.6 : Math.max(0, 0.4 - plays * 0.05);
+    // skip penalty
+    const skips = t?.skips ?? 0;
+    const finishes = t?.finishes ?? 0;
+    if (skips > 0 && finishes === 0) score -= 0.8 * skips;
     const tokens = new Set([...titleTokens(track.title), ...titleTokens(track.artist)]);
     let tokenScore = 0;
     for (const token of tokens) {
       const weight = profile.tokens.get(token) ?? 0;
       if (weight > 0) tokenScore += weight;
     }
-    score += Math.min(tokenScore, 3) * 0.25;
+    score += Math.min(tokenScore, 4) * 0.3;
+    // diversity: penalize overused artists
+    const used = artistUse.get(key) ?? 0;
+    score -= used * 1.2;
     return score;
   };
 
@@ -349,14 +360,18 @@ export function buildQueue(history: ListenEvent[], catalog: Track[], seed: Track
     const candidateArtist = artistKey(track.artist);
     const sameArtist = candidateArtist === seedInfo.artistKey && !isPlaceholderArtist(track.artist);
     const candidateTokens = new Set(titleTokens(track.title));
-    const shared = seedInfo.tokens.filter((token) => candidateTokens.has(token));
+    // fuzzy token overlap: count tokens within edit distance 1
+    const shared = seedInfo.tokens.filter((token) =>
+      candidateTokens.has(token) || [...candidateTokens].some((ct) => editDistance(ct, token, 1) <= 1),
+    );
     const coPlay = profile.coPlay.get(seedInfo.track.id)?.get(track.id) ?? 0;
     const sameQuery = Boolean(seedInfo.track.query && track.query && seedInfo.track.query === track.query);
     const score =
-      (sameArtist ? 4.2 : 0) +
-      Math.min(shared.length, 3) * 0.75 +
-      Math.min(coPlay, 3) * 0.9 +
-      (sameQuery ? 0.3 : 0);
+      (sameArtist ? 4.5 : 0) +
+      Math.min(shared.length, 4) * 0.85 +
+      Math.min(coPlay, 4) * 1.0 +
+      (sameQuery ? 0.4 : 0) +
+      affinity(track) * 0.35;
     const evidence: 'artist' | 'token' | 'coplay' | null = sameArtist
       ? 'artist'
       : shared.length > 0

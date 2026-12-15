@@ -75,10 +75,19 @@ interface LyricsPanelProps {
   onSeek: (seconds: number) => void;
 }
 
+type LyricsStyle = 'classic' | 'karaoke';
+
 export function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelProps) {
   const reduceMotion = useReducedMotion();
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [style, setStyle] = useState<LyricsStyle>(() => {
+    try {
+      return (localStorage.getItem('afterglow.lyrics.style') as LyricsStyle) || 'classic';
+    } catch {
+      return 'classic';
+    }
+  });
   const listRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -133,10 +142,51 @@ export function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelProps) {
     container.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [activeIndex, reduceMotion]);
 
+  function changeStyle(next: LyricsStyle) {
+    setStyle(next);
+    try {
+      localStorage.setItem('afterglow.lyrics.style', next);
+    } catch {
+      // ignore
+    }
+  }
+
+  // karaoke: compute active word index within active line
+  let activeWordIndex = -1;
+  let lineProgress = 0;
+  if (style === 'karaoke' && activeIndex >= 0 && syncedLines[activeIndex]) {
+    const line = syncedLines[activeIndex];
+    const nextTime = syncedLines[activeIndex + 1]?.time ?? line.time + 6;
+    const dur = Math.max(0.5, nextTime - line.time);
+    lineProgress = Math.min(1, Math.max(0, (currentTime - line.time) / dur));
+    const words = line.text.split(/\s+/);
+    activeWordIndex = Math.min(words.length - 1, Math.floor(lineProgress * words.length));
+  }
+
+  const karaokeClass = style === 'karaoke' ? 'np-lyrics-karaoke' : '';
+
   return (
-    <section className="np-lyrics" aria-label="Lyrics">
+    <section className={`np-lyrics ${karaokeClass}`.trim()} aria-label="Lyrics">
       <div className="np-lyrics-head">
         <span className="np-section-label">Lyrics</span>
+        <div className="np-lyrics-style-toggle" role="group" aria-label="Lyrics style">
+          <button
+            type="button"
+            className={`np-lyrics-style-btn ${style === 'classic' ? 'is-active' : ''}`}
+            onClick={() => changeStyle('classic')}
+            aria-pressed={style === 'classic'}
+          >
+            Classic
+          </button>
+          <button
+            type="button"
+            className={`np-lyrics-style-btn ${style === 'karaoke' ? 'is-active' : ''}`}
+            onClick={() => changeStyle('karaoke')}
+            aria-pressed={style === 'karaoke'}
+          >
+            Karaoke
+          </button>
+        </div>
         <span className="np-lyrics-source">
           {syncedLines.length > 0 ? 'Synced' : lyrics?.plainLyrics ? 'Words' : ''}
         </span>
@@ -146,23 +196,51 @@ export function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelProps) {
         <p className="np-lyrics-empty">Finding lyrics…</p>
       ) : syncedLines.length > 0 ? (
         <div className="np-lyrics-list" ref={listRef}>
-          {syncedLines.map((line, index) => (
-            <button
-              key={`${line.time}-${index}`}
-              ref={(node) => {
-                lineRefs.current[index] = node;
-              }}
-              type="button"
-              className={`np-lyrics-line ${index === activeIndex ? 'is-active' : ''} ${
-                index < activeIndex ? 'is-past' : ''
-              }`.trim()}
-              onClick={() => onSeek(line.time)}
-              aria-current={index === activeIndex ? 'true' : undefined}
-              aria-label={`Jump to lyric at ${Math.floor(line.time / 60)}:${String(Math.floor(line.time % 60)).padStart(2, '0')}`}
-            >
-              {line.text}
-            </button>
-          ))}
+          {syncedLines.map((line, index) => {
+            const isActive = index === activeIndex;
+            const isPast = index < activeIndex;
+            if (style === 'karaoke') {
+              const words = line.text.split(/\s+/);
+              return (
+                <button
+                  key={`${line.time}-${index}`}
+                  ref={(node) => {
+                    lineRefs.current[index] = node;
+                  }}
+                  type="button"
+                  className={`np-lyrics-line np-lyrics-karaoke-line ${isActive ? 'is-active' : ''} ${isPast ? 'is-past' : ''}`.trim()}
+                  onClick={() => onSeek(line.time)}
+                  aria-current={isActive ? 'true' : undefined}
+                >
+                  {isActive
+                    ? words.map((w, wi) => (
+                        <span
+                          key={wi}
+                          className={`np-karaoke-word ${wi <= activeWordIndex ? 'is-sung' : ''}`.trim()}
+                        >
+                          {w}{' '}
+                        </span>
+                      ))
+                    : line.text}
+                </button>
+              );
+            }
+            return (
+              <button
+                key={`${line.time}-${index}`}
+                ref={(node) => {
+                  lineRefs.current[index] = node;
+                }}
+                type="button"
+                className={`np-lyrics-line ${isActive ? 'is-active' : ''} ${isPast ? 'is-past' : ''}`.trim()}
+                onClick={() => onSeek(line.time)}
+                aria-current={isActive ? 'true' : undefined}
+                aria-label={`Jump to lyric at ${Math.floor(line.time / 60)}:${String(Math.floor(line.time % 60)).padStart(2, '0')}`}
+              >
+                {line.text}
+              </button>
+            );
+          })}
         </div>
       ) : lyrics?.plainLyrics ? (
         <div className="np-lyrics-plain">{lyrics.plainLyrics}</div>

@@ -17,6 +17,7 @@
     "@capacitor/core": "^6.2.0",
     "@fontsource-variable/dm-sans": "^5.3.0",
     "@fontsource-variable/fraunces": "^5.3.2",
+    "@jofr/capacitor-media-session": "^4.0.0",
     "lucide-react": "^1.92.0",
     "motion": "^15.0.2",
     "react": "^19.3.1",

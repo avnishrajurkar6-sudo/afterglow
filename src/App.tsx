@@ -47,40 +47,19 @@ function AppShell() {
         <main className="view-area" ref={mainRef}>
           <AnimatePresence mode="wait" initial={false}>
             {view === 'home' ? (
-              <motion.div
-                key="home"
-                className="page-motion"
-                initial={{ opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.26, ease: PAGE_EASE }}
-              >
+              <motion.div key="home" className="page-motion" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.26, ease: PAGE_EASE }}>
                 <HomeView onOpenSearch={() => changeView('search')} onOpenQueue={() => changeView('queue')} onOpenNow={openNow} />
               </motion.div>
             ) : null}
 
             {view === 'search' ? (
-              <motion.div
-                key="search"
-                className="page-motion"
-                initial={{ opacity: 0, x: 18 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -12 }}
-                transition={{ duration: 0.26, ease: PAGE_EASE }}
-              >
+              <motion.div key="search" className="page-motion" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.26, ease: PAGE_EASE }}>
                 <SearchView onOpenNow={openNow} />
               </motion.div>
             ) : null}
 
             {view === 'queue' ? (
-              <motion.div
-                key="queue"
-                className="page-motion"
-                initial={{ opacity: 0, x: 18 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -12 }}
-                transition={{ duration: 0.26, ease: PAGE_EASE }}
-              >
+              <motion.div key="queue" className="page-motion" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.26, ease: PAGE_EASE }}>
                 <QueueView onOpenNow={openNow} onOpenSearch={() => changeView('search')} />
               </motion.div>
             ) : null}
@@ -97,14 +76,7 @@ function AppShell() {
 
         <AnimatePresence>
           {nowOpen && current ? (
-            <NowPlaying
-              key="now-playing"
-              onClose={() => setNowOpen(false)}
-              onOpenQueue={() => {
-                setNowOpen(false);
-                changeView('queue');
-              }}
-            />
+            <NowPlaying key="now-playing" onClose={() => setNowOpen(false)} onOpenQueue={() => { setNowOpen(false); changeView('queue'); }} />
           ) : null}
         </AnimatePresence>
 

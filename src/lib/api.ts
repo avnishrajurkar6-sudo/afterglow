@@ -22,17 +22,9 @@ export class ApiClientError extends Error {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Serverless: there is no backend. Health is always "online".         */
-/* ------------------------------------------------------------------ */
-
 export async function checkHealth(): Promise<BackendState> {
   return { status: 'online', version: 'serverless', checkedAt: Date.now() };
 }
-
-/* ------------------------------------------------------------------ */
-/* Lyrics via LRCLIB (free, no key, CORS-open)                         */
-/* ------------------------------------------------------------------ */
 
 function pickBestLyrics(items: Array<Record<string, unknown>>, duration: number): Record<string, unknown> | null {
   if (!Array.isArray(items) || items.length === 0) return null;
@@ -83,7 +75,6 @@ export async function apiLyrics(params: {
   const direct = await tryGet();
   if (direct) return direct;
 
-  // Fall back to search.
   try {
     const q = new URLSearchParams({ q: `${title} ${artist}`.trim() });
     const res = await fetch(`https://lrclib.net/api/search?${q.toString()}`, {
@@ -105,10 +96,6 @@ export async function apiLyrics(params: {
     return null;
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* JioSaavn (primary source: direct audio URLs)                        */
-/* ------------------------------------------------------------------ */
 
 const JIOSAAVN_BASE = 'https://jiosaavn-api-vercel.vercel.app';
 
@@ -182,10 +169,6 @@ async function searchJioSaavn(query: string, limit: number): Promise<Track[]> {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* iTunes (metadata + 30s previews, CORS-open)                        */
-/* ------------------------------------------------------------------ */
-
 interface ITunesTrack {
   trackId: number;
   trackName: string;
@@ -232,10 +215,6 @@ async function searchITunes(query: string, limit: number): Promise<Track[]> {
     return [];
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Audius (full streams, CORS-open, decentralized)                     */
-/* ------------------------------------------------------------------ */
 
 interface AudiusTrack {
   id: string;
@@ -285,10 +264,6 @@ async function searchAudius(query: string, limit: number): Promise<Track[]> {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Public API used by the app                                          */
-/* ------------------------------------------------------------------ */
-
 export async function apiSearchAll(query: string, limit = 12): Promise<SearchResults> {
   const clean = query.trim();
   if (!clean) return { tracks: [], playlists: [] };
@@ -300,7 +275,6 @@ export async function apiSearchAll(query: string, limit = 12): Promise<SearchRes
     searchAudius(clean, perSource),
   ]);
 
-  // Merge, preferring full-audio sources first, de-dupe by title+artist (fuzzy).
   const seen = new Set<string>();
   const merged: Track[] = [];
   const isDup = (t: Track): boolean => {
@@ -332,19 +306,13 @@ export async function apiSearch(query: string, limit = 12): Promise<Track[]> {
   return (await apiSearchAll(query, limit)).tracks;
 }
 
-// Back-compat shims for callers that still import these names.
 export async function apiRadio(_id: string): Promise<Track[]> {
-  // Serverless: derive neighbours by searching the artist/title instead.
   return [];
 }
 
 export async function apiTrack(_id: string): Promise<Track> {
   throw new ApiClientError('Not available in serverless mode.', 'NOT_AVAILABLE', 404, false);
 }
-
-/* ------------------------------------------------------------------ */
-/* CORS proxies for scraping public pages (Spotify / YouTube playlists)  */
-/* ------------------------------------------------------------------ */
 
 const CORS_PROXIES = [
   (u: string) => `https://corsproxy.io/?${encodeURIComponent(u)}`,
@@ -375,22 +343,31 @@ function extractYouTubePlaylistId(rawUrl: string): string | null {
   try {
     const u = new URL(rawUrl);
     if (u.searchParams.get('list')) return u.searchParams.get('list');
+    const v = u.searchParams.get('playlist');
+    if (v) return v;
   } catch {
     // fall through
   }
   const m = rawUrl.match(/[?&]list=([A-Za-z0-9_-]+)/);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  const m2 = rawUrl.match(/playlist\/([A-Za-z0-9_-]+)/);
+  return m2 ? m2[1] : null;
 }
+
+export const SPOTIFY_CHARTS: Array<{ title: string; url: string }> = [
+  { title: 'Top 50 Global', url: 'https://open.spotify.com/playlist/37i9dQZEVXbMDoHDw3fthm' },
+  { title: 'Top 50 India', url: 'https://open.spotify.com/playlist/37i9dQZEVXbLZ52XmnySJx' },
+  { title: 'Viral 50 Global', url: 'https://open.spotify.com/playlist/37i9dQZEVXbLiRSasKsNU9' },
+  { title: "Today's Top Hits", url: 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M' },
+];
 
 function parseSpotifyEntries(html: string): { title: string; entries: Array<{ title: string; artist: string; query: string }> } {
   const entries: Array<{ title: string; artist: string; query: string }> = [];
   let playlistTitle = 'Spotify playlist';
-  // __NEXT_DATA__ JSON
   const nextDataMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
   if (nextDataMatch) {
     try {
       const json = JSON.parse(nextDataMatch[1]);
-      // walk for tracks
       const tracks =
         json?.props?.pageProps?.state?.data?.entity?.tracks?.items ||
         json?.props?.pageProps?.data?.entity?.tracks?.items ||
@@ -410,9 +387,29 @@ function parseSpotifyEntries(html: string): { title: string; entries: Array<{ ti
     }
   }
   if (entries.length === 0) {
-    // regex fallback: look for track names in meta og:title etc.
     const ogTitle = html.match(/<meta property="og:title" content="([^"]+)"/);
     if (ogTitle) playlistTitle = ogTitle[1];
+    const re = /"name":"([^"]{1,120})"[^}]{0,400}"artists":\[\{"name":"([^"]{1,80})"/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html)) !== null) {
+      const name = m[1];
+      const artist = m[2];
+      if (name && !entries.some((e) => e.title === name)) {
+        entries.push({ title: name, artist: artist || 'Spotify', query: `${name} ${artist}`.trim() });
+      }
+      if (entries.length > 100) break;
+    }
+    if (entries.length === 0) {
+      const re2 = /"track"[^}]*"name":"([^"]{1,120})"/g;
+      let m2: RegExpExecArray | null;
+      while ((m2 = re2.exec(html)) !== null) {
+        const name = m2[1];
+        if (name && !entries.some((e) => e.title === name)) {
+          entries.push({ title: name, artist: 'Spotify', query: name });
+        }
+        if (entries.length > 100) break;
+      }
+    }
   }
   return { title: playlistTitle, entries };
 }
@@ -423,7 +420,6 @@ function parseYouTubePlaylistEntries(html: string): { title: string; entries: Ar
   const titleMatch = html.match(/<title>([^<]+)<\/title>/);
   if (titleMatch) playlistTitle = titleMatch[1].replace(/ - YouTube$/, '').trim();
 
-  // Extract video titles from ytInitialData
   const initMatch = html.match(/ytInitialData\s*=\s*({[\s\S]*?});/);
   if (initMatch) {
     try {
@@ -435,7 +431,6 @@ function parseYouTubePlaylistEntries(html: string): { title: string; entries: Ar
         if (!v) continue;
         const title = v?.title?.runs?.[0]?.text || v?.title?.simpleText;
         if (!title) continue;
-        // artist often in shortBylineText
         const artist = v?.shortBylineText?.runs?.[0]?.text || '';
         entries.push({ title, artist: artist || 'YouTube', query: `${title} ${artist}`.trim() });
       }
@@ -443,7 +438,6 @@ function parseYouTubePlaylistEntries(html: string): { title: string; entries: Ar
       // fall through
     }
   }
-  // fallback regex for video titles
   if (entries.length === 0) {
     const re = /"title":\{"runs":\[\{"text":"([^"]+)"/g;
     let m: RegExpExecArray | null;
@@ -467,7 +461,6 @@ export async function apiPlaylist(rawUrl: string): Promise<PlaylistImportRespons
     if (!html) throw new ApiClientError('Could not read this Spotify playlist. Check that it is public.', 'PLAYLIST_UNREADABLE', 404, false);
     const { title, entries } = parseSpotifyEntries(html);
     if (entries.length === 0) {
-      // try the full page
       const html2 = await fetchThroughProxy(`https://open.spotify.com/playlist/${spId}`);
       if (html2) {
         const r = parseSpotifyEntries(html2);
@@ -489,15 +482,12 @@ export async function apiPlaylist(rawUrl: string): Promise<PlaylistImportRespons
     if (!html) throw new ApiClientError('Could not read this YouTube playlist. Check that it is public.', 'PLAYLIST_UNREADABLE', 404, false);
     const { title, entries } = parseYouTubePlaylistEntries(html);
     if (entries.length === 0) throw new ApiClientError('No songs were found in this playlist.', 'PLAYLIST_EMPTY', 404, false);
-    // Convert to tracks? The PlaylistImport flow expects source youtube with tracks OR spotify with entries.
-    // We return spotify-style entries so they get resolved via search into playable tracks.
     const mapped: PlaylistEntry[] = entries.map((e) => ({ title: e.title, artist: e.artist, query: e.query }));
     return { ok: true, source: 'spotify', title, entries: mapped };
   }
 
   throw new ApiClientError('That does not look like a playlist link.', 'BAD_PLAYLIST_URL', 400, false);
 }
-
 
 export function streamUrlFor(_id: string): string {
   return '';

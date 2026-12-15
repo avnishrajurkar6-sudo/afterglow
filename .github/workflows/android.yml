@@ -25,7 +25,7 @@ jobs:
       - name: Build web assets
         run: npm run build
         env:
-          VITE_API_BASE: ${{ secrets.API_BASE_URL || 'https://109e51aa6ecf3cc3-15-204-160-178.serveousercontent.com' }}
+          VITE_API_BASE: ${{ secrets.API_BASE_URL || 'https://be5320c078e77e08-15-204-160-178.serveousercontent.com' }}
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Build APK

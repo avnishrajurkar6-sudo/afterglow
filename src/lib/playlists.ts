@@ -1,11 +1,9 @@
-import type { Track } from '../types';
-
 export interface StoredPlaylist {
   id: string;
   title: string;
-  source: string;
   trackIds: string[];
   createdAt: number;
+  source: 'auto' | 'imported' | 'liked';
 }
 
 const KEY = 'afterglow.playlists.v1';
@@ -15,8 +13,7 @@ function read(): StoredPlaylist[] {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((p) => p && p.id && p.title) as StoredPlaylist[];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
@@ -31,34 +28,28 @@ function write(list: StoredPlaylist[]) {
 }
 
 export function getPlaylists(): StoredPlaylist[] {
-  return read().sort((a, b) => b.createdAt - a.createdAt);
+  return read();
 }
 
-export function savePlaylist(pl: StoredPlaylist) {
+export function savePlaylist(playlist: StoredPlaylist) {
   const list = read();
-  const idx = list.findIndex((p) => p.id === pl.id);
-  if (idx >= 0) list[idx] = pl;
-  else list.unshift(pl);
-  write(list);
+  const idx = list.findIndex((p) => p.id === playlist.id);
+  if (idx >= 0) list[idx] = playlist;
+  else list.unshift(playlist);
+  write(list.slice(0, 40));
 }
 
-export function createPlaylist(title: string, trackIds: string[], source = 'auto') {
-  const pl: StoredPlaylist = {
-    id: `pl:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    title,
-    source,
-    trackIds: [...trackIds],
-    createdAt: Date.now(),
-  };
-  savePlaylist(pl);
-  return pl;
-}
-
-export function deletePlaylist(id: string) {
+export function removePlaylist(id: string) {
   write(read().filter((p) => p.id !== id));
 }
 
 export function autoMixFromQueue(trackIds: string[], title = 'Afterglow mix') {
-  if (!trackIds || trackIds.length < 3) return null;
-  return createPlaylist(title, trackIds, 'auto');
+  if (trackIds.length === 0) return;
+  savePlaylist({
+    id: 'auto:mix',
+    title,
+    trackIds,
+    createdAt: Date.now(),
+    source: 'auto',
+  });
 }

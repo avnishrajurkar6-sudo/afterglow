@@ -1,7 +1,7 @@
-import { Home, ListMusic, Search } from 'lucide-react';
+import { Home, ListMusic, Search, Library } from 'lucide-react';
 import { motion } from 'motion/react';
 
-export type ViewName = 'home' | 'search' | 'queue';
+export type ViewName = 'home' | 'search' | 'queue' | 'playlists';
 
 interface BottomNavProps {
   view: ViewName;
@@ -12,10 +12,10 @@ interface BottomNavProps {
 const ITEMS: { id: ViewName; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Room', icon: Home },
   { id: 'search', label: 'Search', icon: Search },
+  { id: 'playlists', label: 'Playlists', icon: Library },
   { id: 'queue', label: 'Up next', icon: ListMusic },
 ];
 
-/** Floating pill dock. The active pill is one shared layout element. */
 export function BottomNav({ view, onChange, queueCount }: BottomNavProps) {
   return (
     <nav className="bottom-nav" aria-label="Main">

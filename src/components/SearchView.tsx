@@ -106,8 +106,8 @@ export function SearchView({ onOpenNow }: SearchViewProps) {
           Find your next <em>favourite.</em>
         </h1>
         <p className="search-lede">
-          Search YouTube through your own server. No ads, no account, no noise. Every result lands in your crate for
-          the queue to learn from.
+          Search JioSaavn, Audius and iTunes. No ads, no account, no noise. Every result lands in your crate for the queue
+          to learn from.
         </p>
 
         <form className="search-form" onSubmit={handleSubmit} role="search">
@@ -125,7 +125,7 @@ export function SearchView({ onOpenNow }: SearchViewProps) {
                 }
               }}
               placeholder="Song, artist, or a lyric…"
-              aria-label="Search YouTube"
+              aria-label="Search music"
               enterKeyHint="search"
               autoComplete="off"
               autoCapitalize="none"
@@ -327,7 +327,7 @@ export function SearchView({ onOpenNow }: SearchViewProps) {
         <div className="search-note" role="status">
           <AlertCircle size={20} aria-hidden="true" />
           <p>
-            YouTube search needs the music server. Your own files don’t. Add music from this phone and keep listening.
+            Search needs a network connection. Your own files don’t. Add music from this phone and keep listening.
           </p>
         </div>
       ) : null}

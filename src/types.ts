@@ -1,9 +1,11 @@
-export type Source = 'youtube' | 'local';
+export type Source = 'jiosaavn' | 'audius' | 'itunes' | 'youtube' | 'local';
 
 export interface Track {
   id: string;
   source: Source;
   videoId?: string;
+  /** Direct playable audio URL for non-local, non-YouTube tracks. */
+  streamUrl?: string;
   title: string;
   artist: string;
   /** Seconds. Local files may be 0 until the browser reads the header. */

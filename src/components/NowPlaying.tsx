@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUpRight,
   ChevronDown,
+  Download,
   Heart,
   ListMusic,
   LoaderCircle,
@@ -62,6 +63,7 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
     playNext,
     replayCurrent,
     toggleLike,
+    downloadTrack,
     seek,
     toggleRepeatOne,
     playQueueIndex,
@@ -279,6 +281,10 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
             >
               <Heart size={23} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
               <span>{liked ? 'Liked' : 'Like'}</span>
+            </button>
+            <button type="button" className="np-ctl" onClick={() => current && downloadTrack(current)} aria-label="Download this song">
+              <Download size={23} aria-hidden="true" />
+              <span>Save</span>
             </button>
             <button type="button" className="np-ctl" onClick={replayCurrent} aria-label="Replay from the start">
               <RotateCcw size={23} aria-hidden="true" />

@@ -238,6 +238,10 @@ export function SearchView({ onOpenNow }: SearchViewProps) {
                         <span>
                           {track.artist}
                           {track.duration > 0 ? ` · ${formatTime(track.duration)}` : ''}
+                          {' · '}
+                          <span className={`result-source result-source-${track.source}`}>{
+                            track.source === 'jiosaavn' ? 'Saavn' : track.source === 'audius' ? 'Audius' : track.source === 'itunes' ? 'iTunes' : track.source
+                          }</span>
                         </span>
                       </span>
                       <span className="result-play" aria-hidden="true">

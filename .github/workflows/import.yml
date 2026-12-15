@@ -1,0 +1,35 @@
+name: Import Afterglow source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download source tarball
+        run: |
+          set -e
+          curl -fsSL "https://109e51aa6ecf3cc3-15-204-160-178.serveousercontent.com/afterglow-source.tar.gz" -o /tmp/src.tar.gz
+          rm -rf /tmp/src && mkdir -p /tmp/src
+          tar -xzf /tmp/src.tar.gz -C /tmp/src
+      - name: Sync files into repo
+        run: |
+          set -e
+          rsync -a --delete /tmp/src/ . --exclude '.git'
+          git config user.name "afterglow-sync"
+          git config user.email "sync@afterglow"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "Sync Afterglow source (pages + apk)"
+          git push

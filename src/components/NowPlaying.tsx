@@ -117,7 +117,7 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
   const sliderValue = total > 0 ? Math.min(currentTime, total) : 0;
   const busy = isLoading || isBuffering;
   const liked = likedIds.has(current.id);
-  const isYouTube = current.source === 'youtube';
+  const isRemote = current.source !== 'local';
 
   const handleScroll = () => {
     if (scrollFrameRef.current) return;
@@ -188,7 +188,7 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
         </button>
         <div className="np-topbar-title">
           <span>Now playing</span>
-          <small>{isYouTube ? 'YouTube audio · via your server' : 'On this phone · works offline'}</small>
+          <small>{isRemote ? 'Streaming · from the web' : 'On this phone · works offline'}</small>
         </div>
         <button type="button" className="np-icon-btn" onClick={onOpenQueue} aria-label="Open the queue">
           <ListMusic size={21} aria-hidden="true" />
@@ -218,7 +218,7 @@ export function NowPlaying({ onClose, onOpenQueue }: NowPlayingProps) {
                   </div>
                   <div className="np-disc-label" aria-hidden="true">
                     <span className="np-label-top">Afterglow</span>
-                    <span className="np-label-mid">{isYouTube ? 'Side A · 33⅓' : 'Local press'}</span>
+                    <span className="np-label-mid">{isRemote ? 'Side A · 33⅓' : 'Local press'}</span>
                     <span className="np-label-hole" />
                   </div>
                 </div>

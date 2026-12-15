@@ -28,12 +28,47 @@ interface ApiEnvelope<T> {
   playlists?: PlaylistSummary[];
 }
 
+function resolveApiBase(): string {
+  const envBase = (import.meta as { env?: Record<string, string> }).env?.VITE_API_BASE;
+  if (typeof envBase === 'string' && envBase.trim()) {
+    return envBase.trim().replace(/\/+$/, '');
+  }
+  try {
+    const qp = new URLSearchParams(window.location.search).get('api');
+    if (qp && qp.trim()) {
+      const value = qp.trim().replace(/\/+$/, '');
+      try {
+        localStorage.setItem('afterglow_api_base', value);
+      } catch {
+        // Ignore storage errors.
+      }
+      return value;
+    }
+  } catch {
+    // Ignore URL parsing errors.
+  }
+  try {
+    const stored = localStorage.getItem('afterglow_api_base');
+    if (stored && stored.trim()) return stored.trim().replace(/\/+$/, '');
+  } catch {
+    // Ignore storage errors.
+  }
+  return '';
+}
+
+export const API_BASE = resolveApiBase();
+
+function apiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE ? `${API_BASE}${normalized}` : normalized;
+}
+
 async function requestJson<T>(path: string, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(apiUrl(path), {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
       cache: 'no-store',
@@ -73,7 +108,7 @@ export async function checkHealth(): Promise<BackendState> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 4500);
   try {
-    const response = await fetch('/api/health', {
+    const response = await fetch(apiUrl('/api/health'), {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
       cache: 'no-store',
@@ -146,5 +181,5 @@ export async function apiTrack(videoId: string): Promise<Track> {
 }
 
 export function streamUrlFor(videoId: string): string {
-  return `/api/stream/${encodeURIComponent(videoId)}`;
+  return apiUrl(`/api/stream/${encodeURIComponent(videoId)}`);
 }

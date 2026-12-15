@@ -25,7 +25,6 @@
   color: #fff;
 }
 
-/* Lyrics */
 .lyrics-panel { position: relative; padding: 12px; border-radius: 16px; background: var(--paper, #faf6f0); }
 .lyrics-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .lyrics-style-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -38,31 +37,25 @@
 .lyrics-fullscreen { position: fixed; inset: 0; z-index: 9999; background: var(--paper, #faf6f0); overflow: auto; padding: 24px; }
 .lyrics-quiet { color: var(--ink-soft, #5b4a3a); font-style: italic; }
 
-/* classic */
 .lyrics-classic { display: flex; flex-direction: column; gap: 6px; }
 .classic-line { margin: 0; font-size: 1rem; line-height: 1.5; opacity: 0.55; transition: opacity 0.2s ease, transform 0.2s ease; }
 .classic-line.is-active { opacity: 1; font-weight: 600; transform: scale(1.02); }
 
-/* karaoke */
 .lyrics-karaoke { background: #1a3a5c; color: #fff; padding: 16px; border-radius: 12px; min-height: 200px; }
 .karaoke-line { margin: 0 0 8px; font-size: 1.05rem; opacity: 0.5; transition: opacity 0.2s ease, color 0.2s ease; }
 .karaoke-line.is-active { opacity: 1; color: #ffe066; font-weight: 700; }
 .karaoke-line.is-past { opacity: 0.35; }
 
-/* minimal */
 .lyrics-minimal { min-height: 120px; display: grid; place-items: center; text-align: center; }
 .minimal-active { font-size: 1.4rem; font-weight: 600; margin: 0; }
 
-/* stage */
 .lyrics-stage { background: #111; color: #fff; padding: 20px; border-radius: 12px; min-height: 240px; }
 .stage-line { margin: 0 0 10px; font-size: 1.1rem; opacity: 0.4; transition: opacity 0.25s ease; }
 .stage-line.is-active { opacity: 1; font-size: 1.3rem; font-weight: 700; color: var(--marigold, #e8b339); }
 
-/* animations */
 @keyframes pulse-glow { 0%,100% { box-shadow: 0 0 0 0 rgba(201,106,43,0.4); } 50% { box-shadow: 0 0 0 12px rgba(201,106,43,0); } }
 .is-playing .current-art { animation: pulse-glow 2.4s ease-in-out infinite; }
 
-/* background playback indicator (small floating logo) */
 .bg-play-indicator {
   position: fixed; bottom: 16px; right: 16px; z-index: 50;
   width: 44px; height: 44px; border-radius: 50%;
